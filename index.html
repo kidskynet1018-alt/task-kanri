@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>iOS風タスク管理（特殊タスク対応）</title>
+
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f5f5f7;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* iOS風メニューバー */
+  .navbar {
+    position: sticky;
+    top: 0;
+    background: #ffffffcc;
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid #e5e5ea;
+    padding: 12px 20px;
+    display: flex;
+    gap: 20px;
+    font-size: 16px;
+  }
+
+  .navbar button {
+    background: none;
+    border: none;
+    font-size: 16px;
+    color: #007aff;
+    cursor: pointer;
+  }
+
+  h2 {
+    padding: 20px;
+    margin: 0;
+    font-weight: 600;
+  }
+
+  /* タスク一覧カード */
+  .task-card {
+    background: white;
+    margin: 12px 20px;
+    padding: 16px;
+    border-radius: 14px;
+    box-shadow: 0 2px 6px #00000010;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th {
+    text-align: left;
+    padding-bottom: 8px;
+    color: #8e8e93;
+    font-size: 14px;
+  }
+
+  td {
+    padding: 6px 0;
+    border-bottom: 1px solid #e5e5ea;
+  }
+
+  td button {
+    background: none;
+    border: none;
+    color: #007aff;
+    cursor: pointer;
+  }
+
+  .delete-btn {
+    background: #ff3b30;
+    color: white;
+    border: none;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    margin-left: 6px;
+  }
+
+  /* ガントチャート */
+  #timeline {
+    margin: 20px;
+    background: white;
+    padding: 16px;
+    border-radius: 14px;
+    box-shadow: 0 2px 6px #00000010;
+  }
+
+  .time-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #8e8e93;
+    margin-bottom: 10px;
+  }
+
+  #bars {
+    position: relative;
+    height: 200px;
+  }
+
+  .task-bar {
+    position: absolute;
+    height: 26px;
+    border-radius: 12px;
+    cursor: grab;
+    color: white;
+    font-size: 13px;
+    padding-left: 8px;
+    padding-right: 8px;
+    line-height: 26px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 2px #00000040;
+  }
+
+  .bar-special { background: #ff9f0a; }
+  .bar-normal { background: #0a84ff; }
+
+  /* モーダル（iOS風） */
+  .modal {
+    display: none;
+    position: fixed;
+    top: 20%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: white;
+    padding: 20px;
+    width: 320px;
+    border-radius: 20px;
+    box-shadow: 0 10px 30px #00000030;
+  }
+
+  .modal input, .modal select {
+    width: 100%;
+    padding: 10px;
+    margin-top: 6px;
+    margin-bottom: 14px;
+    border-radius: 10px;
+    border: 1px solid #d1d1d6;
+    font-size: 16px;
+  }
+
+  .modal button {
+    width: 100%;
+    padding: 12px;
+    border-radius: 12px;
+    border: none;
+    background: #007aff;
+    color: white;
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  .cancel-btn {
+    background: #e5e5ea;
+    color: #000;
+    margin-top: 10px;
+  }
+
+  /* 手順書ページ */
+  #stepsPage {
+    display: none;
+    padding: 20px;
+  }
+
+  .step-item {
+    background: white;
+    padding: 12px;
+    margin-bottom: 10px;
+    border-radius: 12px;
+    box-shadow: 0 2px 6px #00000010;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .step-item input[type="checkbox"] {
+    transform: scale(1.3);
+  }
+
+  #addStepBtn {
+    background: #007aff;
+    color: white;
+    padding: 10px;
+    border-radius: 12px;
+    border: none;
+    width: 100%;
+    margin-top: 10px;
+    cursor: pointer;
+  }
+
+  #saveStepsBtn {
+    background: #34c759;
+    color: white;
+    padding: 12px;
+    border-radius: 12px;
+    border: none;
+    width: 100%;
+    margin-top: 20px;
+    cursor: pointer;
+  }
+
+  /* 特殊タスク編集ページ */
+  #specialPage {
+    display: none;
+    padding: 20px;
+  }
+
+  #specialPage input {
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 14px;
+    border-radius: 10px;
+    border: 1px solid #d1d1d6;
+  }
+
+  #saveSpecialBtn {
+    background: #34c759;
+    color: white;
+    padding: 12px;
+    border-radius: 12px;
+    border: none;
+    width: 100%;
+    cursor: pointer;
+  }
+
+</style>
+</head>
+<body>
+
+<!-- iOS風メニューバー -->
+<div class="navbar">
+  <button onclick="showMain()">ホーム</button>
+  <button onclick="openAdd()">＋ 新規作成</button>
+  <button onclick="openCalendar()">カレンダー</button>
+  <button>設定</button>
+</div>
+
+<!-- メインページ -->
+<div id="mainPage">
+  <h2>今日のタスク</h2>
+
+  <div class="task-card">
+    <table>
+      <thead>
+        <tr>
+          <th>タスク名</th>
+          <th>予定時間</th>
+          <th>進捗</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="taskList"></tbody>
+    </table>
+  </div>
+
+  <div id="timeline">
+    <div class="time-scale">
+      <span>06</span><span>07</span><span>08</span><span>09</span>
+      <span>10</span><span>11</span><span>12</span><span>13</span>
+      <span>14</span><span>15</span><span>16</span><span>17</span>
+      <span>18</span><span>19</span>
+    </div>
+    <div id="bars"></div>
+  </div>
+
+  <h3 id="dayRate">今日の成功率：--%</h3>
+</div>
+
+<!-- 手順書ページ（通常タスク） -->
+<div id="stepsPage">
+  <h2 id="stepsTitle">手順書</h2>
+  <div id="stepsList"></div>
+  <button id="addStepBtn" onclick="addStep()">＋ 手順を追加</button>
+  <button id="saveStepsBtn" onclick="saveSteps()">保存して戻る</button>
+</div>
+
+<!-- 特殊タスク編集ページ（洗濯物など） -->
+<div id="specialPage">
+  <h2 id="specialTitle">特殊タスク編集</h2>
+
+  <label>最大回数</label>
+  <input id="editMaxCount" type="number" min="1">
+
+  <label>実行数</label>
+  <input id="editDoneCount" type="number" min="0">
+
+  <button id="saveSpecialBtn" onclick="saveSpecial()">保存して戻る</button>
+</div>
+
+<!-- 新規作成モーダル -->
+<div id="addModal" class="modal">
+  <h3>新規タスク作成</h3>
+
+  <label>タスク名</label>
+  <input id="newTitle">
+
+  <label>種類</label>
+  <select id="newType" onchange="toggleSpecialUI()">
+    <option value="normal">通常</option>
+    <option value="special">特殊（洗濯物など）</option>
+  </select>
+
+  <div id="specialFields" style="display:none;">
+    <label>最大回数</label>
+    <input id="newMaxCount" type="number" min="1">
+
+    <label>実行数</label>
+    <input id="newDoneCount" type="number" min="0">
+  </div>
+
+  <label>開始時間</label>
+  <select id="newStart"></select>
+
+  <label>終了時間</label>
+  <select id="newEnd"></select>
+
+  <button onclick="createTask()">作成</button>
+  <button class="cancel-btn" onclick="closeAdd()">キャンセル</button>
+</div>
+
+<script>
+/* ------------------------------
+   データ構造（特殊タスク対応）
+------------------------------ */
+let tasks = [
+  {
+    id:"special001",
+    title:"洗濯物（午前）",
+    type:"special",
+    maxCount:12,
+    doneCount:5,
+    start:"09:00",
+    end:"12:00",
+    steps:[]
+  },
+  {
+    id:"normal001",
+    title:"飲物配給（朝）",
+    type:"normal",
+    start:"08:00",
+    end:"08:20",
+    steps:[
+      { text:"準備する", done:true },
+      { text:"配布する", done:true }
+    ]
+  }
+];
+
+let currentTaskId = null;
+
+/* ------------------------------
+   時間選択（06〜19）
+------------------------------ */
+function fillTimeOptions() {
+  const startSel = document.getElementById("newStart");
+  const endSel = document.getElementById("newEnd");
+
+  for (let h = 6; h <= 19; h++) {
+    for (let m of ["00","30"]) {
+      const t = `${String(h).padStart(2,"0")}:${m}`;
+      startSel.innerHTML += `<option value="${t}">${t}</option>`;
+      endSel.innerHTML += `<option value="${t}">${t}</option>`;
+    }
+  }
+}
+fillTimeOptions();
+
+/* ------------------------------
+   特殊タスク UI 切替
+------------------------------ */
+function toggleSpecialUI() {
+  const isSpecial = newType.value === "special";
+  document.getElementById("specialFields").style.display = isSpecial ? "block" : "none";
+}
+
+/* ------------------------------
+   特殊タスク進捗計算
+------------------------------ */
+function calcSpecialProgress(t){
+  if (!t.maxCount || t.maxCount === 0) return 0;
+  return (t.doneCount / t.maxCount) * 100;
+}
+
+/* ------------------------------
+   ▷ ボタン → 詳細ページへ
+------------------------------ */
+function openDetail(id){
+  currentTaskId = id;
+  const t = tasks.find(x=>x.id===id);
+
+  if(t.type === "special"){
+    // 特殊タスク編集ページへ
+    document.getElementById("specialTitle").textContent = t.title + "（特殊タスク）";
+    editMaxCount.value = t.maxCount;
+    editDoneCount.value = t.doneCount;
+
+    document.getElementById("mainPage").style.display = "none";
+    document.getElementById("stepsPage").style.display = "none";
+    document.getElementById("specialPage").style.display = "block";
+    return;
+  }
+
+  // 通常タスク → 手順書ページ
+  document.getElementById("stepsTitle").textContent = t.title + " の手順書";
+
+  const list = document.getElementById("stepsList");
+  list.innerHTML = "";
+
+  t.steps.forEach((s,i)=>{
+    list.innerHTML += `
+      <div class="step-item">
+        <input type="checkbox" ${s.done ? "checked" : ""} onchange="toggleStep(${i})">
+        <input type="text" value="${s.text}" onchange="editStep(${i}, this.value)">
+      </div>
+    `;
+  });
+
+  document.getElementById("mainPage").style.display = "none";
+  document.getElementById("specialPage").style.display = "none";
+  document.getElementById("stepsPage").style.display = "block";
+}
+
+/* ------------------------------
+   特殊タスク保存
+------------------------------ */
+function saveSpecial(){
+  const t = tasks.find(x=>x.id===currentTaskId);
+  t.maxCount = Number(editMaxCount.value);
+  t.doneCount = Number(editDoneCount.value);
+
+  showMain();
+  renderList();
+  renderBars();
+  calcDayRate();
+}
+
+/* ------------------------------
+   手順書：追加
+------------------------------ */
+function addStep(){
+  const t = tasks.find(x=>x.id===currentTaskId);
+  t.steps.push({ text:"新しい手順", done:false });
+  openDetail(currentTaskId);
+}
+
+/* ------------------------------
+   手順書：編集
+------------------------------ */
+function editStep(i, text){
+  const t = tasks.find(x=>x.id===currentTaskId);
+  t.steps[i].text = text;
+}
+
+/* ------------------------------
+   手順書：チェック切替
+------------------------------ */
+function toggleStep(i){
+  const t = tasks.find(x=>x.id===currentTaskId);
+  t.steps[i].done = !t.steps[i].done;
+}
+
+/* ------------------------------
+   手順書保存
+------------------------------ */
+function saveSteps(){
+  showMain();
+  renderList();
+  calcDayRate();
+}
+
+/* ------------------------------
+   メインページ表示
+------------------------------ */
+function showMain(){
+  document.getElementById("mainPage").style.display = "block";
+  document.getElementById("stepsPage").style.display = "none";
+  document.getElementById("specialPage").style.display = "none";
+}
+
+/* ------------------------------
+   タスク一覧描画
+------------------------------ */
+function renderList(){
+  const tbody = document.getElementById("taskList");
+  tbody.innerHTML = "";
+
+  tasks.forEach(t=>{
+    let progress = 0;
+
+    if(t.type === "special"){
+      // 特殊タスク（洗濯物）
+      progress = calcSpecialProgress(t).toFixed(1);
+    } else {
+      // 通常タスク（手順書）
+      if(t.steps.length === 0){
+        progress = 0;
+      } else {
+        const done = t.steps.filter(s=>s.done).length;
+        progress = ((done / t.steps.length) * 100).toFixed(1);
+      }
+    }
+
+    tbody.innerHTML += `
+      <tr>
+        <td>${t.title}</td>
+        <td>${t.start} - ${t.end}</td>
+        <td>${progress}%</td>
+        <td>
+          <button onclick="openDetail('${t.id}')">▶</button>
+          <button class="delete-btn" onclick="deleteTask('${t.id}')">削除</button>
+        </td>
+      </tr>
+    `;
+  });
+}
+
+/* ------------------------------
+   ガントチャート描画
+------------------------------ */
+function toMin(t){ 
+  const [h,m]=t.split(":").map(Number); 
+  return h*60+m; 
+}
+
+function renderBars(){
+  const box = document.getElementById("bars");
+  box.innerHTML = "";
+
+  tasks.forEach((t,i)=>{
+    const bar = document.createElement("div");
+    bar.classList.add("task-bar");
+    bar.classList.add(t.type==="special" ? "bar-special" : "bar-normal");
+    bar.textContent = t.title;
+
+    const left = (toMin(t.start)-360)*2;   // 06:00 = 360分
+    const width = (toMin(t.end)-toMin(t.start))*2;
+
+    bar.style.top = (i*32)+"px";
+    bar.style.left = left+"px";
+    bar.style.width = width+"px";
+
+    box.appendChild(bar);
+  });
+}
+
+/* ------------------------------
+   タスク削除
+------------------------------ */
+function deleteTask(id){
+  if(!confirm("このタスクを削除しますか？")) return;
+  tasks = tasks.filter(t => t.id !== id);
+
+  renderList();
+  renderBars();
+  calcDayRate();
+}
+
+/* ------------------------------
+   新規作成
+------------------------------ */
+function openAdd(){ 
+  addModal.style.display="block"; 
+}
+
+function closeAdd(){ 
+  addModal.style.display="none"; 
+}
+
+function createTask(){
+  const t = {
+    id: "task" + Date.now(),
+    title: newTitle.value,
+    type: newType.value,
+    start: newStart.value,
+    end: newEnd.value,
+    steps:[]
+  };
+
+  if(newType.value === "special"){
+    t.maxCount = Number(newMaxCount.value);
+    t.doneCount = Number(newDoneCount.value);
+  }
+
+  tasks.push(t);
+  closeAdd();
+  renderList();
+  renderBars();
+  calcDayRate();
+}
+
+/* ------------------------------
+   成功率
+------------------------------ */
+function calcDayRate(){
+  let sum = 0;
+
+  tasks.forEach(t=>{
+    if(t.type==="special"){
+      sum += calcSpecialProgress(t);
+    } else {
+      if(t.steps.length === 0){
+        sum += 0;
+      } else {
+        const done = t.steps.filter(s=>s.done).length;
+        sum += (done / t.steps.length) * 100;
+      }
+    }
+  });
+
+  const rate = (sum / tasks.length).toFixed(1);
+  dayRate.textContent = "今日の成功率：" + rate + "%";
+}
+
+/* ------------------------------
+   初期描画
+------------------------------ */
+renderList();
+renderBars();
+calcDayRate();
+
+</script>
+</body>
+</html>
